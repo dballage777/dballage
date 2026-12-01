@@ -16,8 +16,15 @@ Legend: 🔒 blocked by a gate · 🟡 partial today · ✅ done
 survivorship beta or luck.
 
 - [x] Real-data baseline (yfinance): IC 0.058, beats SPY on a biased universe.
-- [ ] **Long-short §4b verdict** — is the spread positive after costs? *(pending your run)*
-- [ ] Confirm on a **broader / point-in-time universe** (survivorship-safe).
+- [x] **Long-short §4b verdict** — 2026-12-01: positive on biased universes
+      (Sharpe 0.56–0.64) but **−0.05 after costs on the point-in-time S&P 500**.
+- [x] Confirm on a **broader / point-in-time universe** — **FAILED**: IC 0.056 →
+      0.011, t 2.32 → 0.50 (see `docs/reports/SURVIVORSHIP_CHECK.md`).
+
+> **2026-12-01 — PHASE 0 FAILED for the stock-selection model.** The edge was
+> survivorship beta. Per the gate below: back to research. Exposure overlays on
+> SPY itself (vol-target ± VRP crisis-override) are the only candidate not
+> affected; see `docs/reports/VRP_TIMER_BACKTEST.md`.
 - [ ] Check return concentration (the "drop best 5% of days" fragility).
 
 **GATE to proceed:** long-short Sharpe clearly positive after costs **and** the

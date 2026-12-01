@@ -55,7 +55,14 @@ statistically significant), across 32 walk-forward folds (2018–2026), leakage-
 checked, cost- and Monte-Carlo-stressed. The dollar-neutral long-short probe is a
 **modest 0.57** Sharpe — some real selection skill, weak once survivorship nets out.
 
-> **Honest verdict:** a **lower-risk, lower-drawdown *defensive* alternative** to
+> **⚠️ Update 2026-12-01 — survivorship check FAILED.** On a point-in-time S&P 500
+> universe the stock-selection signal is gone (IC 0.011, t 0.50, long-short Sharpe
+> −0.05 after costs), and the t = 2.04 below no longer reproduces (now 1.51–1.80).
+> The numbers in this section are survivorship-biased. Phase 0 has **not** passed.
+> Details: [`docs/reports/SURVIVORSHIP_CHECK.md`](docs/reports/SURVIVORSHIP_CHECK.md).
+> Paper-ledger audit + fixes: [`docs/reports/`](docs/reports/).
+>
+> **Original verdict (superseded):** a **lower-risk, lower-drawdown *defensive* alternative** to
 > the S&P 500 — about the same risk-adjusted return with roughly **half the
 > crash** — **not** a way to beat it. The signal is real and statistically
 > significant; the *edge* is mostly drawdown reduction (the regime gate), not

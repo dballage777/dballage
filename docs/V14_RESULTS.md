@@ -1,5 +1,11 @@
 # V14 Results & Honest Verdict
 
+> **⚠️ 2026-12-01 correction.** (1) The minimal-model fold t = 2.04 does not
+> reproduce: the same scorecard now gives t = 1.80 on the original window and 1.51
+> through 2026-11. (2) On a **point-in-time S&P 500** universe the signal
+> vanishes: IC 0.011, t 0.50, long-short Sharpe −0.05 after costs. The edge below
+> was survivorship beta. See `docs/reports/SURVIVORSHIP_CHECK.md`.
+
 ## The journey (broad universe, 60d, 2018–2026 OOS, after costs)
 
 | Stage | key change | long-short Sharpe | strategy Sharpe vs SPY | finding |

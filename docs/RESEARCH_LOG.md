@@ -158,3 +158,30 @@ the ledger exactly on fresh days).
 Verdict: promotion clock reset until the data-freshness fix lands. Still Phase 0.
 Reports: `docs/reports/FULL_REPORT_2026-11-20.md`,
 `docs/reports/LEARNING_LOOP_REPORT_2026-11-20.md`.
+
+---
+
+## 2026-12-01 — Fixes applied; VRP timer validated; Phase 0 survivorship check FAILED
+
+**Fixes (code):** data loader freshness gate (limited ffill, per-ticker staleness,
+retry, fail loudly in live mode via `V12_REQUIRE_LIVE=1`); runners never log a
+0.00% they cannot price (`v12/execution/attribution.py`); ledger rows carry a data
+stamp; standings run a clean-data promotion clock (restarted at 0/90); learning
+loop scaled by Sharpe t-stat, bounded [0.15, 1], all-negative no longer restores
+full exposure, clean rows only; drift monitor judged vs SPY. Daily Action: live
+mode, steps run even if the main run fails, weekly real-price audit.
+
+**VRP timer (S2), 2000–2026, real data:** Sharpe 0.47 vs SPY 0.41 (bootstrap
+P=76%, not significant), = vol-target 0.48; beats SPY Sharpe in 10/27 years;
+strong in every sharp crisis (2008, 2020, 2022) but lags calm bulls; 18x turnover,
+below SPY from ~10 bps. Stays observe-only. `docs/reports/VRP_TIMER_BACKTEST.md`.
+
+**Survivorship (Phase 0 B):** PIT S&P 500 rebuilt from Wikipedia (750 names since
+2015; 89.5% member-day price coverage, removed names only 45%). Same minimal model:
+today's S&P 500 IC 0.056 / t 2.32 / L-S Sharpe 0.64 → **PIT IC 0.011 / t 0.50 /
+L-S Sharpe −0.05**. The stock-selection edge was survivorship beta. Also: the
+documented t = 2.04 does not reproduce (1.80 original window, 1.51 to 2026-11).
+
+**Verdict: Phase 0 FAILED for stock selection.** Phases 1–5 stay blocked for it.
+Only SPY exposure overlays remain as an unaffected research line.
+`docs/reports/SURVIVORSHIP_CHECK.md`.
