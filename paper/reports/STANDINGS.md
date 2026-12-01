@@ -1,18 +1,18 @@
 # Shadow Horse-Race Standings
 
-_Realized paper performance across 104 trading day(s). Sharpe needs ~20 days to be meaningful; promotion gate ~90._
+_Realized paper performance across 110 trading day(s). Sharpe needs ~20 days to be meaningful; promotion gate ~90._
 
 | variant | days | cum return | Sharpe | best | worst | win% | last expo |
 |---|---|---|---|---|---|---|---|
-| market_spy | 84 | -5.27% | -1.11 | +2.37% | -4.41% | +28.57% | 100% |
-| equity_validated | 102 | -10.88% | -1.89 | +2.59% | -5.31% | +14.71% | 0% |
-| equity_full_goal | 102 | -9.06% | -2.14 | +2.34% | -2.96% | +22.55% | 0% |
-| crypto_full_goal | 104 | +4.63% | 1.20 | +4.56% | -1.87% | +17.31% | 0% |
-| full_system | 104 | +0.38% | 0.14 | +4.56% | -2.52% | +14.42% | 0% |
-| full_system_max | 98 | +1.55% | 0.42 | +4.56% | -2.52% | +13.27% | 0% |
-| metals_full_goal | 96 | -0.02% | 0.00 | +0.67% | -1.08% | +35.42% | 0% |
-| full_system_v6 | 97 | -2.12% | -0.40 | +4.93% | -2.96% | +22.68% | 0% |
-| bonds_full_goal | 84 | -0.19% | -1.05 | +0.13% | -0.12% | +35.71% | 5% |
+| market_spy | 90 | -3.01% | -0.42 | +4.71% | -4.41% | +30.00% | 100% |
+| equity_validated | 108 | -10.88% | -1.84 | +2.59% | -5.31% | +13.89% | 0% |
+| equity_full_goal | 108 | -8.87% | -2.03 | +2.34% | -2.96% | +22.22% | 15% |
+| crypto_full_goal | 110 | +4.86% | 1.23 | +4.56% | -1.87% | +18.18% | 10% |
+| full_system | 110 | +0.81% | 0.23 | +4.56% | -2.52% | +15.45% | 25% |
+| full_system_max | 104 | +3.12% | 0.75 | +4.56% | -2.52% | +15.38% | 25% |
+| metals_full_goal | 102 | -0.02% | 0.00 | +0.67% | -1.08% | +33.33% | 0% |
+| full_system_v6 | 103 | -0.61% | -0.07 | +4.93% | -2.96% | +24.27% | 25% |
+| bonds_full_goal | 90 | -0.18% | -0.89 | +0.13% | -0.12% | +36.67% | 8% |
 
 ## Weekly cumulative return
 | period | market_spy | equity_validated | equity_full_goal | crypto_full_goal | full_system | full_system_max | metals_full_goal | full_system_v6 | bonds_full_goal |
@@ -38,7 +38,9 @@ _Realized paper performance across 104 trading day(s). Sharpe needs ~20 days to 
 | 2026-10-26/2026-11-01 | -1.11% | -1.20% | -0.62% | -0.63% | -0.63% | -0.63% | -0.28% | -0.91% | +0.03% |
 | 2026-11-02/2026-11-08 | -2.70% | -5.93% | -0.68% | -0.25% | -0.25% | -0.25% | +0.49% | -0.21% | +0.01% |
 | 2026-11-09/2026-11-15 | +2.59% | +0.00% | +0.30% | -1.87% | -1.87% | -1.87% | -0.29% | +0.00% | -0.12% |
-| 2026-11-16/2026-11-22 | -5.10% | +0.00% | -0.68% | -1.59% | -1.59% | -1.59% | +0.00% | -1.59% | +0.04% |
+| 2026-11-16/2026-11-22 | -8.56% | +0.00% | -0.68% | -1.59% | -1.59% | -1.59% | +0.00% | -1.59% | +0.08% |
+| 2026-11-23/2026-11-29 | +5.58% | +0.00% | +0.00% | +0.16% | +0.16% | +1.27% | +0.00% | +1.27% | -0.01% |
+| 2026-11-30/2026-12-06 | +0.63% | +0.00% | +0.20% | +0.06% | +0.27% | +0.27% | +0.00% | +0.27% | -0.00% |
 
 ## Monthly cumulative return
 | period | market_spy | equity_validated | equity_full_goal | crypto_full_goal | full_system | full_system_max | metals_full_goal | full_system_v6 | bonds_full_goal |
@@ -48,6 +50,6 @@ _Realized paper performance across 104 trading day(s). Sharpe needs ~20 days to 
 | 2026-08 | +2.68% | +2.85% | +2.42% | +7.60% | +7.60% | +7.60% | +1.96% | +6.94% | -0.11% |
 | 2026-09 | -1.43% | -3.71% | -4.00% | -0.81% | -0.81% | -0.81% | -1.32% | -2.13% | -0.11% |
 | 2026-10 | -0.93% | -3.04% | -2.39% | +0.96% | +0.96% | +0.96% | -0.34% | +0.61% | +0.16% |
-| 2026-11 | -5.27% | -5.93% | -1.07% | -3.67% | -3.67% | -3.67% | +0.19% | -1.79% | -0.07% |
+| 2026-11 | -3.02% | -5.93% | -0.87% | -3.46% | -3.27% | -2.19% | +0.19% | -0.28% | -0.05% |
 
 _Shadow/paper only — realized returns of logged decisions, zero real capital. The question: does any GOAL variant out-Sharpe `equity_validated`?_
