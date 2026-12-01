@@ -124,7 +124,11 @@ def build_bonds_sleeve(end: str = "2026-06-20",
                                               max_exposure=1.0), 0.0, 1.0))
     governor_exposure = regime_exposure * (0.5 + 0.5 * kelly_mult) * float(risk_gov_mult)
 
-    recent = data.close[cfg.data.universe].pct_change().dropna().tail(60)
+    # only names that actually loaded: the loader drops tickers without fresh data
+    # (delisted/renamed, e.g. MATIC-USD, SQ). Selecting the full list would raise,
+    # and an all-NaN column would make dropna() empty the whole window.
+    present = [t for t in cfg.data.universe if t in data.close.columns]
+    recent = data.close[present].pct_change().dropna().tail(60)
 
     eng = DecisionEngine(max_weight=BONDS_POSITION_CAP, top_quantile=cfg.backtest.top_quantile)
     decisions = eng.decide(scores, regime_risk_on=(regime_exposure > 0),

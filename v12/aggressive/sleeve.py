@@ -54,7 +54,8 @@ TOP_QUANTILE = 0.20                      # concentrate in the top 20% by momentu
 AGGR_STOCK_BENCHMARK = "QQQ"
 AGGR_STOCK_UNIVERSE: List[str] = [
     "NVDA", "AMD", "TSLA", "META", "AMZN", "NFLX", "AVGO", "MU", "SMCI",
-    "SHOP", "PYPL", "SQ", "COIN", "MSTR", "PLTR", "CRWD", "SNOW", "NET",
+    "SHOP", "PYPL", "XYZ", "COIN",  # SQ renamed XYZ (Block, 2025)
+    "MSTR", "PLTR", "CRWD", "SNOW", "NET",
     "DDOG", "ROKU", "UBER", "ABNB", "MRVL", "PANW",
 ]
 # top LIQUID coins (reuse the vetted crypto universe; excludes illiquid micro-caps)
@@ -161,7 +162,11 @@ def build_aggressive_book(book: str, universe: List[str], benchmark: str,
                                               max_exposure=1.0), 0.0, 1.0))
     governor_exposure = regime_exposure * (0.5 + 0.5 * kelly_mult) * float(risk_gov_mult)
 
-    recent = data.close[cfg.data.universe].pct_change().dropna().tail(60)
+    # only names that actually loaded: the loader drops tickers without fresh data
+    # (delisted/renamed, e.g. MATIC-USD, SQ). Selecting the full list would raise,
+    # and an all-NaN column would make dropna() empty the whole window.
+    present = [t for t in cfg.data.universe if t in data.close.columns]
+    recent = data.close[present].pct_change().dropna().tail(60)
     eng = DecisionEngine(max_weight=POSITION_CAP, top_quantile=TOP_QUANTILE)
     src = f"{asset_class} momentum (short 5d+15d), 6-regime ({benchmark})"
     decisions = eng.decide(scores, regime_risk_on=(regime_exposure > 0),

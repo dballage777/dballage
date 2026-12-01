@@ -188,7 +188,11 @@ def build_stock_sleeve(end: str = "2026-06-20",
     governor_exposure = regime_exposure * (0.5 + 0.5 * kelly_mult) * float(risk_gov_mult)
 
     # ---- recent returns for the correlation-overload check ----
-    recent = data.close[cfg.data.universe].pct_change().dropna().tail(60)
+    # only names that actually loaded: the loader drops tickers without fresh data
+    # (delisted/renamed, e.g. MATIC-USD, SQ). Selecting the full list would raise,
+    # and an all-NaN column would make dropna() empty the whole window.
+    present = [t for t in cfg.data.universe if t in data.close.columns]
+    recent = data.close[present].pct_change().dropna().tail(60)
 
     # ---- governed decisions (EV gate, no-trade, graduated sizing, caps) ----
     src = "price+volatility, 6-regime, multi-horizon"

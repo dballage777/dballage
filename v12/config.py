@@ -41,7 +41,8 @@ BROAD_UNIVERSE: List[str] = [
 CRYPTO_BENCHMARK = "BTC-USD"
 CRYPTO_UNIVERSE: List[str] = [
     "BTC-USD", "ETH-USD", "BNB-USD", "SOL-USD", "XRP-USD", "ADA-USD",
-    "AVAX-USD", "DOGE-USD", "LINK-USD", "DOT-USD", "LTC-USD", "MATIC-USD",
+    "AVAX-USD", "DOGE-USD", "LINK-USD", "DOT-USD", "LTC-USD",
+    "POL28321-USD",   # was MATIC-USD (Polygon rebranded to POL; Yahoo id POL28321-USD)
 ]
 
 # Precious-metals universe (SPEC 2026-06-30: gold core, silver secondary, plus
