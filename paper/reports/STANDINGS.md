@@ -2,6 +2,12 @@
 
 _Realized paper performance across 110 trading day(s). Sharpe needs ~20 days to be meaningful; promotion gate ~90._
 
+## Promotion clock — clean-data era (freshness-checked rows only)
+_Clock not started: no freshness-stamped rows yet (0/90)._
+
+## Full history (includes pre-fix rows — UNRELIABLE)
+_About 30% of pre-2026-12 sleeve-days logged 0.00% from stale prices; real-price re-marks are in `docs/reports/`. Do not use these for promotion._
+
 | variant | days | cum return | Sharpe | best | worst | win% | last expo |
 |---|---|---|---|---|---|---|---|
 | market_spy | 90 | -3.01% | -0.42 | +4.71% | -4.41% | +30.00% | 100% |
