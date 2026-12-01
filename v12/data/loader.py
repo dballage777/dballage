@@ -261,8 +261,14 @@ def load_prices(cfg) -> PriceData:
     missing: List[str] = []
     stale: List[str] = []
     asof = None
+    # point-in-time research universes legitimately contain names that STOPPED
+    # trading (delisted/acquired) and names yfinance no longer serves: keep the
+    # former (not "stale"), drop the latter, and never fail the download for them.
+    pit = getattr(cfg, "universe_source", "static") not in (None, "", "static")
     if fields is not None:
         asof, missing, stale = assess_freshness(fields["close"], all_tickers)
+        if pit:
+            stale = []
         bad = missing + stale
         if bad:
             # retry the bad names once on their own (partial/rate-limited batch)
@@ -272,9 +278,12 @@ def load_prices(cfg) -> PriceData:
             if retry is not None:
                 fields = _merge_fields(fields, retry, bad)
                 asof, missing, stale = assess_freshness(fields["close"], all_tickers)
+                if pit:
+                    stale = []
         bad = missing + stale
         must_have = {cfg.benchmark}
-        if bad and (len(bad) / len(all_tickers) > MAX_BAD_FRACTION or must_have & set(bad)):
+        frac_bad = 0.0 if pit else len(bad) / len(all_tickers)
+        if bad and (frac_bad > MAX_BAD_FRACTION or must_have & set(bad)):
             log.warning("Live download unusable (%d/%d bad incl. benchmark=%s).",
                         len(bad), len(all_tickers), cfg.benchmark in bad)
             fields = None

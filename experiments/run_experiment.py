@@ -206,6 +206,11 @@ def run(config: ExperimentConfig) -> dict:
                 extra_bench[t] = performance_summary(r, t)
 
     ic_full = information_coefficient(results[best]["oos"], panel["target"])
+    # fold-level significance of the OOS rank-IC (each fold = one independent OOS block)
+    _fi = np.asarray([x for x in results[best]["fold_ics"] if x == x], dtype=float)
+    ic_full["fold_n"] = int(len(_fi))
+    ic_full["fold_t"] = (float(_fi.mean() / _fi.std(ddof=1) * np.sqrt(len(_fi)))
+                         if len(_fi) > 2 and _fi.std(ddof=1) > 0 else float("nan"))
     mc = monte_carlo_bootstrap(bt.strategy_returns)
     stress = stress_tests(bt.strategy_returns, avg_turnover=bt.avg_turnover,
                           n_rebalances=bt.meta.get("n_rebalances"))
@@ -278,7 +283,10 @@ def run(config: ExperimentConfig) -> dict:
                    "long_short": ls_perf, "ic": ic_full, "monte_carlo": mc, "stress": stress,
                    "strategy_final": ctx["strategy_final"], "spy_final": ctx["spy_final"],
                    "data_source": data.source, "survivorship_safe": universe_meta["survivorship_safe"],
-                   "model_ic": {k: v["mean_ic"] for k, v in results.items()}},
+                   "model_ic": {k: v["mean_ic"] for k, v in results.items()},
+                   "fold_ics": [float(x) for x in results[best]["fold_ics"]],
+                   "universe": universe_meta, "n_tickers_loaded": len(data.tickers),
+                   "missing": list(getattr(data, "missing", [])), "oos_span": oos_span},
                   f, indent=2, default=float)
     bt.strategy_equity.to_frame("strategy").assign(spy=bt.spy_equity).to_csv(
         os.path.join(config.output_dir, f"{config.name}_equity.csv"))
@@ -398,6 +406,10 @@ def parse_args():
                    help="forward-return target horizon in trading days (default 5)")
     p.add_argument("--folds", type=int, default=None,
                    help="number of walk-forward OOS folds (more = longer OOS history)")
+    p.add_argument("--universe-file", default=None,
+                   help="static universe from a text file (one ticker per line)")
+    p.add_argument("--pit", default=None,
+                   help="point-in-time membership CSV (ticker,start,end) - survivorship control")
     p.add_argument("--start", default=None, help="data start date YYYY-MM-DD")
     p.add_argument("--end", default=None, help="data end date YYYY-MM-DD")
     return p.parse_args()
@@ -422,6 +434,11 @@ def main():
     if args.broad:
         from v12.config import BROAD_UNIVERSE
         cfg.data.universe = list(BROAD_UNIVERSE)
+    if args.universe_file:
+        cfg.data.universe = [l.strip() for l in open(args.universe_file)
+                             if l.strip() and not l.startswith("#")]
+    if args.pit:
+        cfg.data.universe_source = args.pit
     if args.horizon:
         cfg.features.target_horizon = args.horizon
         # rebalance no more often than the signal horizon to avoid churn

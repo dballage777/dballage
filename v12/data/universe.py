@@ -27,7 +27,10 @@ def resolve_universe(data_cfg) -> Tuple[List[str], dict]:
     """Return (tickers, meta). ``meta`` records bias status for the report."""
     src = getattr(data_cfg, "universe_source", "static")
     if src and src != "static" and os.path.exists(src):
-        df = pd.read_csv(src, comment="#")
+        df = pd.read_csv(src, comment="#", parse_dates=["start", "end"])
+        # only names whose membership window overlaps the data window
+        s0, s1 = pd.Timestamp(data_cfg.start), pd.Timestamp(data_cfg.end)
+        df = df[(df["start"].isna() | (df["start"] <= s1)) & (df["end"].isna() | (df["end"] >= s0))]
         tickers = sorted(df["ticker"].astype(str).unique().tolist())
         meta = {"universe_source": src, "survivorship_safe": True,
                 "n_members": len(tickers),

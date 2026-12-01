@@ -100,3 +100,31 @@ def test_ffill_is_limited(tmp_path, monkeypatch):
     data = loader.load_prices(_cfg(tmp_path, ["AAA", "BBB"]))
     hole = data.close["AAA"].iloc[5:15]
     assert hole.notna().sum() == loader.MAX_FFILL_DAYS
+
+
+def test_pit_universe_keeps_ended_names_and_tolerates_missing(tmp_path, monkeypatch):
+    """Point-in-time research: a delisted name whose prices END early is legitimate
+    history (not 'stale'), and names free data no longer serves must not fail the run."""
+    px = _panel()
+    px.loc[px.index[10]:, "BBB"] = np.nan                       # delisted mid-window
+    monkeypatch.setattr(loader, "_download_yf", lambda t, s, e: _fields(px[[c for c in px.columns if c in t]]))
+    pit = tmp_path / "pit.csv"
+    pit.write_text("ticker,start,end\nAAA,2020-01-01,\nBBB,2020-01-01,2026-09-14\n"
+                   "GONE1,2020-01-01,2026-09-10\nGONE2,2020-01-01,2026-09-10\nGONE3,2020-01-01,2026-09-10\n")
+    cfg = _cfg(tmp_path, ["AAA", "BBB", "GONE1", "GONE2", "GONE3"])
+    cfg.universe_source = str(pit)
+    data = loader.load_prices(cfg)
+    assert data.source == "yfinance"                            # 3/6 missing would fail a static run
+    assert "BBB" in data.close.columns and data.stale == []
+    assert set(data.missing) == {"GONE1", "GONE2", "GONE3"}
+
+
+def test_resolve_universe_filters_membership_window(tmp_path):
+    from v12.data.universe import resolve_universe
+    pit = tmp_path / "pit.csv"
+    pit.write_text("ticker,start,end\nOLD,1990-01-01,2005-01-01\nNEW,2016-01-01,\nMID,,2018-06-30\n")
+    cfg = ExperimentConfig().data
+    cfg.universe_source = str(pit)
+    cfg.start, cfg.end = "2015-01-01", "2026-01-01"
+    tickers, meta = resolve_universe(cfg)
+    assert tickers == ["MID", "NEW"] and meta["survivorship_safe"]
