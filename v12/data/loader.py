@@ -11,7 +11,7 @@ be interpreted as real alpha.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -34,6 +34,16 @@ class PriceData:
     close: pd.DataFrame
     volume: pd.DataFrame
     source: str = "unknown"
+    # data-quality stamp (live downloads): tickers dropped because they had no
+    # data at all (missing) or whose last real bar lagged the panel (stale).
+    missing: List[str] = field(default_factory=list)
+    stale: List[str] = field(default_factory=list)
+    asof: Optional[str] = None            # last real bar date in the panel
+
+    @property
+    def quality(self) -> dict:
+        return {"source": self.source, "asof": self.asof,
+                "missing": list(self.missing), "stale": list(self.stale)}
 
     @property
     def tickers(self) -> List[str]:
@@ -48,7 +58,66 @@ class PriceData:
         return PriceData(
             self.open[keep], self.high[keep], self.low[keep],
             self.close[keep], self.volume[keep], self.source,
+            list(self.missing), list(self.stale), self.asof,
         )
+
+
+# ----------------------------------------------------------------- freshness
+# Root cause of the 2026 paper-ledger corruption: partial yfinance downloads
+# (rate-limits) left some tickers without recent bars, and an UNLIMITED
+# forward-fill silently froze them at their last price -> 0.00% "returns" and
+# decisions made on stale prices. These helpers make that impossible.
+MAX_FFILL_DAYS = 3          # interior gaps (halts/holidays) only
+MAX_BAD_FRACTION = 0.5      # more bad tickers than this => treat download as failed
+
+
+def _bday_lag(last: pd.Timestamp, ref: pd.Timestamp) -> int:
+    """Business days strictly after ``last`` up to and including ``ref``.
+    Fri -> Sun = 0 (weekend), Fri -> Mon = 1."""
+    if pd.isna(last):
+        return 10 ** 6
+    a = (pd.Timestamp(last) + pd.Timedelta(days=1)).date()
+    b = (pd.Timestamp(ref) + pd.Timedelta(days=1)).date()
+    return int(np.busday_count(a, b)) if b > a else 0
+
+
+def assess_freshness(close: pd.DataFrame, tickers: List[str], max_lag_bdays: int = 0):
+    """Return (asof, missing, stale): ``asof`` = latest real bar in the panel;
+    ``missing`` = tickers with no data; ``stale`` = tickers whose last REAL bar
+    lags ``asof`` by more than ``max_lag_bdays`` business days."""
+    present = [t for t in tickers if t in close.columns and close[t].notna().any()]
+    missing = [t for t in tickers if t not in present]
+    if not present:
+        return None, missing, []
+    last = {t: close[t].last_valid_index() for t in present}
+    asof = max(last.values())
+    # 24/7 markets (crypto: the panel has weekend bars) -> calendar-day lag
+    calendar = bool((pd.DatetimeIndex(close.index).dayofweek >= 5).any())
+    lag = ((lambda t: (asof - last[t]).days) if calendar
+           else (lambda t: _bday_lag(last[t], asof)))
+    stale = [t for t in present if lag(t) > max_lag_bdays]
+    return asof, missing, stale
+
+
+def _merge_fields(base: Dict[str, pd.DataFrame], extra: Dict[str, pd.DataFrame], tickers):
+    out = {}
+    for k, v in base.items():
+        e = extra.get(k)
+        if e is None:
+            out[k] = v
+            continue
+        keep = [t for t in tickers if t in e.columns and e[t].notna().any()]
+        if not keep:
+            out[k] = v
+            continue
+        v = v.drop(columns=[t for t in keep if t in v.columns])
+        out[k] = pd.concat([v, e[keep]], axis=1).sort_index()
+    return out
+
+
+def _live_only() -> bool:
+    """Live/paper runs set V12_REQUIRE_LIVE=1: never substitute synthetic data."""
+    return os.environ.get("V12_REQUIRE_LIVE") == "1"
 
 
 def _cache_path(cache_dir: str, key: str) -> str:
@@ -172,34 +241,74 @@ def load_prices(cfg) -> PriceData:
     key = f"prices_{hash((tuple(all_tickers), cfg.start, cfg.end, getattr(cfg, 'signal_strength', 1.0), cfg.synthetic_seed)) & 0xFFFFFFFF:x}"
     path = _cache_path(cfg.cache_dir, key)
 
-    if os.path.exists(path):
-        log.info("Loading cached prices from %s", path)
+    src_path = path + ".source"
+    cached_src = open(src_path).read().strip() if os.path.exists(src_path) else "cache"
+    # live/paper runs only reuse caches known to hold real downloads
+    cache_ok = cached_src == "yfinance" or (cfg.allow_synthetic and not _live_only())
+    if os.path.exists(path) and cache_ok:
+        log.info("Loading cached prices from %s (%s)", path, cached_src)
         panel = pd.read_parquet(path)
         fields = {f: panel[f].unstack("ticker") for f in
                   ["open", "high", "low", "close", "volume"]}
+        close = fields["close"]
+        asof = close.apply(lambda c: c.last_valid_index()).max() if close.notna().any().any() else None
         return PriceData(**{k: fields[k] for k in
-                            ["open", "high", "low", "close", "volume"]}, source="cache")
+                            ["open", "high", "low", "close", "volume"]}, source=cached_src,
+                         asof=None if asof is None else f"{pd.Timestamp(asof):%Y-%m-%d}")
 
     fields = _download_yf(all_tickers, cfg.start, cfg.end)
     source = "yfinance"
+    missing: List[str] = []
+    stale: List[str] = []
+    asof = None
+    if fields is not None:
+        asof, missing, stale = assess_freshness(fields["close"], all_tickers)
+        bad = missing + stale
+        if bad:
+            # retry the bad names once on their own (partial/rate-limited batch)
+            log.warning("Data freshness: %d missing, %d stale -> retrying %s",
+                        len(missing), len(stale), bad[:10])
+            retry = _download_yf(bad, cfg.start, cfg.end)
+            if retry is not None:
+                fields = _merge_fields(fields, retry, bad)
+                asof, missing, stale = assess_freshness(fields["close"], all_tickers)
+        bad = missing + stale
+        must_have = {cfg.benchmark}
+        if bad and (len(bad) / len(all_tickers) > MAX_BAD_FRACTION or must_have & set(bad)):
+            log.warning("Live download unusable (%d/%d bad incl. benchmark=%s).",
+                        len(bad), len(all_tickers), cfg.benchmark in bad)
+            fields = None
+        elif bad:
+            log.warning("DROPPING %d ticker(s) without fresh data (asof %s): missing=%s stale=%s",
+                        len(bad), None if asof is None else f"{asof:%Y-%m-%d}", missing, stale)
+            fields = {k: v.drop(columns=[t for t in bad if t in v.columns])
+                      for k, v in fields.items()}
     if fields is None:
-        if not cfg.allow_synthetic:
-            raise RuntimeError("Live data unavailable and synthetic disabled.")
+        if not cfg.allow_synthetic or _live_only():
+            raise RuntimeError("Live data unavailable or stale and synthetic disabled "
+                               "(refusing to trade on frozen/synthetic prices).")
         log.warning("Falling back to SYNTHETIC data (pipeline validation only, NOT alpha).")
         fields = _synthetic(all_tickers, cfg.start, cfg.end, cfg.synthetic_seed,
                             getattr(cfg, "signal_strength", 1.0))
         source = "synthetic"
+        missing, stale, asof = [], [], None
 
-    # align & forward-fill small gaps, drop all-nan rows
+    # align on a common index; LIMITED forward-fill bridges short interior gaps
+    # (halts/holidays) only — never freezes a series that stopped updating
     common = None
     for f in fields.values():
         common = f.index if common is None else common.union(f.index)
-    fields = {k: v.reindex(common).ffill().dropna(how="all") for k, v in fields.items()}
+    fields = {k: v.reindex(common).ffill(limit=MAX_FFILL_DAYS).dropna(how="all")
+              for k, v in fields.items()}
 
     data = PriceData(
         open=fields["open"], high=fields["high"], low=fields["low"],
         close=fields["close"], volume=fields["volume"], source=source,
+        missing=missing, stale=stale,
+        asof=None if asof is None else f"{pd.Timestamp(asof):%Y-%m-%d}",
     )
+    if missing or stale:
+        return data          # never cache a degraded panel (next run must re-fetch)
 
     # persist cache (tidy/long form so it round-trips cleanly)
     try:
@@ -209,6 +318,8 @@ def load_prices(cfg) -> PriceData:
         )
         long.index.names = ["date", "ticker"]
         long.to_parquet(path)
+        with open(src_path, "w") as f:
+            f.write(source)
         log.info("Cached prices -> %s (%s)", path, source)
     except Exception as e:  # parquet engine optional
         log.warning("Could not cache prices (%s); continuing.", e)

@@ -1,0 +1,102 @@
+"""Guards against the 2026 stale-price bug: partial downloads must never be
+silently forward-filled into flat (0.00%) prices."""
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from v12.config import ExperimentConfig
+from v12.data import loader
+from v12.data.loader import assess_freshness, _bday_lag
+
+
+def _fields(close):
+    return {"open": close, "high": close, "low": close, "close": close,
+            "volume": close.notna().astype(float) * 1e6}
+
+
+def _panel():
+    idx = pd.bdate_range("2026-09-01", "2026-09-30")
+    rng = np.random.default_rng(0)
+    px = pd.DataFrame(100 * np.exp(np.cumsum(rng.normal(0, .01, (len(idx), 4)), 0)),
+                      index=idx, columns=["SPY", "AAA", "BBB", "CCC"])
+    return px
+
+
+def test_bday_lag_weekend_is_not_stale():
+    assert _bday_lag(pd.Timestamp("2026-11-13"), pd.Timestamp("2026-11-15")) == 0  # Fri->Sun
+    assert _bday_lag(pd.Timestamp("2026-11-13"), pd.Timestamp("2026-11-16")) == 1  # Fri->Mon
+
+
+def test_assess_flags_missing_and_stale():
+    px = _panel()
+    px.loc[px.index[-3:], "BBB"] = np.nan       # last 3 bars missing -> stale
+    px["CCC"] = np.nan                           # no data at all -> missing
+    asof, missing, stale = assess_freshness(px, ["SPY", "AAA", "BBB", "CCC", "DDD"])
+    assert asof == px.index[-1]
+    assert set(missing) == {"CCC", "DDD"} and stale == ["BBB"]
+
+
+def _cfg(tmp_path, universe):
+    cfg = ExperimentConfig()
+    cfg.data.universe = universe
+    cfg.data.rs_refs = []
+    cfg.data.benchmark = "SPY"
+    cfg.data.start, cfg.data.end = "2026-09-01", "2026-10-01"
+    cfg.data.cache_dir = str(tmp_path)
+    cfg.data.extra_benchmarks = []
+    return cfg.data
+
+
+def test_stale_ticker_is_dropped_not_frozen(tmp_path, monkeypatch):
+    px = _panel()
+    px.loc[px.index[-5:], "BBB"] = np.nan        # the September failure mode
+    monkeypatch.setattr(loader, "_download_yf", lambda t, s, e: _fields(px[[c for c in px.columns if c in t]]))
+    data = loader.load_prices(_cfg(tmp_path, ["AAA", "BBB", "CCC"]))
+    assert data.source == "yfinance"
+    assert "BBB" not in data.close.columns and data.stale == ["BBB"]
+    # no ticker may have a frozen tail
+    assert (data.close.diff().iloc[-3:].abs() > 0).all().all()
+    assert not any(f.endswith(".parquet") for f in os.listdir(tmp_path))  # degraded => not cached
+
+
+def test_bad_benchmark_or_mostly_missing_falls_back_or_raises(tmp_path, monkeypatch):
+    px = _panel()
+    px.loc[px.index[-2:], "SPY"] = np.nan
+    monkeypatch.setattr(loader, "_download_yf", lambda t, s, e: _fields(px[[c for c in px.columns if c in t]]))
+    cfg = _cfg(tmp_path, ["AAA", "BBB"])
+    assert loader.load_prices(cfg).source == "synthetic"        # research default
+    cfg.allow_synthetic = False
+    with pytest.raises(RuntimeError):
+        loader.load_prices(cfg)
+    cfg.allow_synthetic = True
+    monkeypatch.setenv("V12_REQUIRE_LIVE", "1")                 # live/paper runs
+    with pytest.raises(RuntimeError):
+        loader.load_prices(cfg)
+
+
+def test_retry_recovers_missing_names(tmp_path, monkeypatch):
+    px = _panel()
+    calls = []
+
+    def fake(t, s, e):
+        calls.append(list(t))
+        cols = [c for c in px.columns if c in t and (len(calls) > 1 or c != "CCC")]
+        return _fields(px[cols])
+    monkeypatch.setattr(loader, "_download_yf", fake)
+    data = loader.load_prices(_cfg(tmp_path, ["AAA", "BBB", "CCC"]))
+    assert len(calls) == 2 and calls[1] == ["CCC"]
+    assert "CCC" in data.close.columns and not data.missing and not data.stale
+
+
+def test_ffill_is_limited(tmp_path, monkeypatch):
+    px = _panel()
+    px.iloc[5:15, px.columns.get_loc("AAA")] = np.nan          # 10-day interior hole
+    monkeypatch.setattr(loader, "_download_yf", lambda t, s, e: _fields(px[[c for c in px.columns if c in t]]))
+    data = loader.load_prices(_cfg(tmp_path, ["AAA", "BBB"]))
+    hole = data.close["AAA"].iloc[5:15]
+    assert hole.notna().sum() == loader.MAX_FFILL_DAYS

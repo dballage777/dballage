@@ -25,7 +25,7 @@ from .stock_sleeve import build_stock_sleeve, SleeveResult, SLEEVE_NAME as STOCK
 from .crypto_sleeve import build_crypto_sleeve, CryptoSleeveResult, SLEEVE_NAME as CRYPTO_SLEEVE
 from .metals_sleeve import build_metals_sleeve, MetalsSleeveResult, SLEEVE_NAME as METALS_SLEEVE
 from ..config import METALS_UNIVERSE
-from ..learning.reweight import reweight_sleeves
+from ..learning.reweight import learning_multipliers
 from ..execution import Decision, DecisionEngine
 
 SYSTEM6_SLEEVE = "full_system_v6"
@@ -79,21 +79,15 @@ def _rescale(targets: Dict[str, float], cap: float) -> Dict[str, float]:
 
 
 def _learning_multipliers(log_path: Optional[str], names) -> tuple[Dict, Dict, bool]:
-    """3-book learning multipliers: mult = perf_weight / max(perf_weight). Cold
-    start (no history) -> all 1.0 (no tilt)."""
+    """3-book learning multipliers from CLEAN (freshness-stamped) paper history.
+    Evidence-scaled and bounded; see v12/learning/reweight.learning_multipliers.
+    Cold start -> all 1.0 (no tilt)."""
     if not log_path:
         return ({n: 1.0 / len(names) for n in names}, {n: 1.0 for n in names}, False)
     from ..execution.ledger import ShadowLedger
     led = ShadowLedger(log_path)
-    perf = {n: led.rolling_performance(n) for n in names}
-    has_history = any(p.get("n_days", 0) >= 1 and p.get("sharpe") is not None
-                      and p.get("sharpe") == p.get("sharpe") for p in perf.values())
-    weights = reweight_sleeves(perf)
-    if not weights or not has_history:
-        return ({n: 1.0 / len(names) for n in names}, {n: 1.0 for n in names}, False)
-    top = max(weights.values()) or 1.0
-    mult = {n: float(min(weights.get(n, 0.0) / top, 1.0)) for n in names}
-    return weights, mult, True
+    perf = {n: led.rolling_performance(n, clean_only=True) for n in names}
+    return learning_multipliers(perf, names)
 
 
 def build_full_system_v6(end: str = "2026-06-20",

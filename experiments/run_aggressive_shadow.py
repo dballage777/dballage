@@ -37,6 +37,7 @@ from v12.config import ExperimentConfig
 from v12.data import load_prices
 from v12.execution import DecisionEngine, Decision
 from v12.execution.ledger import ShadowLedger
+from v12.execution.attribution import realized_return_checked
 from v12.risk.governor import governor_exposure_from_returns
 from v12.utils import get_logger
 
@@ -157,8 +158,14 @@ def main():
     for name, d, targets, decisions, regime, expo in table:
         pdate, ptgt = prev.get(name, (None, {}))
         is_new = pdate is None or pd.Timestamp(d) > pd.Timestamp(pdate)
-        if is_new:
-            day_ret = _realized(ptgt, pdate, pd.Timestamp(d), close) if pdate else None
+        problems = []
+        day_ret = None
+        if is_new and pdate:
+            day_ret, problems = realized_return_checked(ptgt, pdate, pd.Timestamp(d), close)
+        if is_new and problems:
+            log.warning("%s: held assets without fresh prices %s -> row NOT logged.", name, problems)
+            summary.setdefault("unpriced", {})[name] = problems
+        elif is_new:
             led.log(date=f"{d:%Y-%m-%d}", sleeve=name, status="shadow",
                     decisions=DecisionEngine.to_records(decisions), day_return=day_ret)
             summary["logged"] += 1

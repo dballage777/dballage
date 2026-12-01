@@ -58,6 +58,19 @@ def standings(df: pd.DataFrame) -> Dict[str, dict]:
     return out
 
 
+PROMOTION_DAYS = 90
+
+
+def clean_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """Rows written after the 2026-12 data-freshness fix: they carry a ``data``
+    stamp from a real download. Earlier rows can contain stale-price 0.00%
+    returns (see docs/reports/) and do NOT count toward promotion."""
+    if df.empty or "data" not in df.columns:
+        return df.iloc[0:0]
+    ok = df["data"].apply(lambda d: isinstance(d, dict) and "yfinance" in str(d.get("source", "")))
+    return df[ok]
+
+
 def period_rollup(df: pd.DataFrame, freq: str) -> pd.DataFrame:
     """Cumulative return per (period, sleeve). freq 'W' weekly, 'M' monthly."""
     s = _realized(df)
@@ -90,6 +103,25 @@ def render_standings(df: pd.DataFrame) -> str:
     n = max((s["n_days"] for s in st.values()), default=0)
     L.append(f"_Realized paper performance across {n} trading day(s). "
              f"Sharpe needs ~20 days to be meaningful; promotion gate ~90._\n")
+    clean = clean_rows(df)
+    cst = standings(clean)
+    L.append("## Promotion clock — clean-data era (freshness-checked rows only)")
+    if cst:
+        start = str(pd.to_datetime(clean["date"]).min().date())
+        nc = max(r["n_days"] for r in cst.values())
+        L.append(f"_Clock started {start}: **{nc}/{PROMOTION_DAYS}** scored days. Only these "
+                 f"rows count toward promotion._\n")
+        L.append("| variant | days | cum return | Sharpe | best | worst |")
+        L.append("|---|---|---|---|---|---|")
+        for k in _ordered(list(cst.keys())):
+            r = cst[k]
+            L.append(f"| {k} | {r['n_days']} | {_pct(r['cum_return'])} | {_num(r['sharpe'])} | "
+                     f"{_pct(r['best_day'])} | {_pct(r['worst_day'])} |")
+    else:
+        L.append(f"_Clock not started: no freshness-stamped rows yet (0/{PROMOTION_DAYS})._")
+    L.append("\n## Full history (includes pre-fix rows — UNRELIABLE)")
+    L.append("_About 30% of pre-2026-12 sleeve-days logged 0.00% from stale prices; "
+             "real-price re-marks are in `docs/reports/`. Do not use these for promotion._\n")
     L.append("| variant | days | cum return | Sharpe | best | worst | win% | last expo |")
     L.append("|---|---|---|---|---|---|---|---|")
     for s in _ordered(list(st.keys())):

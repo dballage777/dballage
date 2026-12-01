@@ -22,11 +22,13 @@ class ShadowLedger:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
 
     def log(self, date: str, sleeve: str, status: str, decisions: List[dict],
-            day_return: Optional[float] = None) -> None:
+            day_return: Optional[float] = None, data: Optional[dict] = None) -> None:
         n_long = sum(1 for d in decisions if d.get("target_weight", 0) > 0)
         rec = {"date": str(date), "sleeve": sleeve, "status": status,
                "n_positions": n_long, "day_return": day_return,
                "decisions": decisions}
+        if data is not None:
+            rec["data"] = data      # source / asof / dropped tickers (freshness stamp)
         with open(self.path, "a") as f:
             f.write(json.dumps(rec, default=float) + "\n")
 
@@ -36,13 +38,22 @@ class ShadowLedger:
         rows = [json.loads(l) for l in open(self.path) if l.strip()]
         return pd.DataFrame(rows)
 
-    def rolling_performance(self, sleeve: str, window: int = 63) -> Dict[str, float]:
-        """Rolling paper performance per sleeve — the learning-loop input."""
+    def rolling_performance(self, sleeve: str, window: int = 63,
+                            clean_only: bool = False) -> Dict[str, float]:
+        """Rolling paper performance per sleeve — the learning-loop input.
+
+        ``clean_only`` keeps only rows stamped with a real (freshness-checked)
+        download — rows from before the 2026-12 data fix can hold stale 0.00%s."""
         df = self.load()
         if df.empty:
             return {}
-        s = df[(df["sleeve"] == sleeve) & df["day_return"].notna()]
-        if s.empty:
+        if clean_only:
+            if "data" not in df.columns:
+                return {"n_days": 0}
+            df = df[df["data"].apply(lambda d: isinstance(d, dict)
+                                     and "yfinance" in str(d.get("source", "")))]
+        s = df[(df["sleeve"] == sleeve) & df["day_return"].notna()] if not df.empty else df
+        if s is None or s.empty:
             return {"n_days": 0}
         r = pd.Series(s["day_return"].astype(float).values).tail(window)
         sd = r.std()

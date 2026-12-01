@@ -54,6 +54,7 @@ from v12.execution import DecisionEngine, Decision
 V5 = "full_system_max"        # variant 5: full system + all AVAILABLE SEC data sources
 MARKET_BENCH = "market_spy"   # passive SPY buy-and-hold — the "overall market" yardstick
 from v12.execution.ledger import ShadowLedger
+from v12.execution.attribution import realized_return_checked
 from v12.risk.governor import governor_exposure_from_returns
 from v12.utils import get_logger
 
@@ -121,6 +122,14 @@ def _realized_return(prev_targets, prev_date, today, close: pd.DataFrame) -> flo
         if p0 and p1 and p0 > 0:
             total += w * (p1 / p0 - 1.0)
     return float(total)
+
+
+def _quality(*datas) -> dict:
+    """Freshness stamp written on every ledger row (see v12/data/loader.py)."""
+    src = sorted({d.source for d in datas})
+    asof = max((d.asof for d in datas if d.asof), default=None)
+    dropped = sorted({t for d in datas for t in (d.missing + d.stale)})
+    return {"source": "+".join(src), "asof": asof, "dropped": dropped}
 
 
 def main():
@@ -204,18 +213,19 @@ def main():
     ccfg = ExperimentConfig(name="rr_c"); ccfg.data.universe = crypto
     ccfg.data.benchmark = CRYPTO_BENCHMARK; ccfg.data.rs_refs = [CRYPTO_BENCHMARK]
     ccfg.data.start, ccfg.data.end = "2018-01-01", end
-    panels = [load_prices(scfg.data).close, load_prices(ccfg.data).close]
+    loaded = [load_prices(scfg.data), load_prices(ccfg.data)]
     if want_v6:
         mcfg = ExperimentConfig(name="rr_m"); mcfg.data.universe = metals
         mcfg.data.benchmark = METALS_BENCHMARK; mcfg.data.rs_refs = [METALS_BENCHMARK]
         mcfg.data.start, mcfg.data.end = "2010-01-01", end
-        panels.append(load_prices(mcfg.data).close)
+        loaded.append(load_prices(mcfg.data))
     if want_v7:
         bcfg = ExperimentConfig(name="rr_b"); bcfg.data.universe = bonds
         bcfg.data.benchmark = BONDS_BENCHMARK; bcfg.data.rs_refs = [BONDS_BENCHMARK]
         bcfg.data.start, bcfg.data.end = "2010-01-01", end
-        panels.append(load_prices(bcfg.data).close)
-    close = pd.concat(panels, axis=1)
+        loaded.append(load_prices(bcfg.data))
+    data_q = _quality(*loaded)
+    close = pd.concat([d.close for d in loaded], axis=1)
     close = close.loc[:, ~close.columns.duplicated()]
 
     # ---- passive market benchmark: 100% SPY, buy-and-hold, NEVER governed.
@@ -262,7 +272,7 @@ def main():
 
     led = ShadowLedger(args.log)
     summary = {"date": f"{sysres.date:%Y-%m-%d}", "learning_active": sysres.learning_active,
-               "sleeves": {}, "logged": 0, "skipped": 0}
+               "sleeves": {}, "logged": 0, "skipped": 0, "unpriced": {}, "data": data_q}
     for name, date, targets, decisions, regime, expo in table:
         pdate, ptgt = prev.get(name, (None, {}))
         # Idempotent per scoring date: only log if this decision date is NEWER than
@@ -270,14 +280,27 @@ def main():
         # or a market-closed day) must not append a duplicate row that pollutes the
         # realized-return series with a spurious 0-return entry.
         is_new = pdate is None or pd.Timestamp(date) > pd.Timestamp(pdate)
-        if is_new:
-            day_ret = _realized_return(ptgt, pdate, pd.Timestamp(date), close) if pdate else None
+        problems = []
+        if is_new and pdate:
+            day_ret, problems = realized_return_checked(ptgt, pdate, pd.Timestamp(date), close)
+        else:
+            day_ret = None
+        if is_new and problems:
+            # cannot price the held book -> do NOT log (never record a fake 0.00%);
+            # positions carry over and the next good run attributes the whole gap
+            log.warning("%s: held assets without fresh prices %s -> row NOT logged.",
+                        name, problems)
+            summary["unpriced"][name] = problems
+            is_new = False
+        elif is_new:
             led.log(date=f"{date:%Y-%m-%d}", sleeve=name, status="shadow",
-                    decisions=DecisionEngine.to_records(decisions), day_return=day_ret)
+                    decisions=DecisionEngine.to_records(decisions), day_return=day_ret,
+                    data=data_q)
             summary["logged"] += 1
         else:
             day_ret = None                       # already have this date — skip, no dup
-            summary["skipped"] += 1
+            if name not in summary["unpriced"]:
+                summary["skipped"] += 1
         perf = led.rolling_performance(name)
         gov_exp, gov_reason = gov.get(name, (1.0, "ok"))
         summary["sleeves"][name] = {

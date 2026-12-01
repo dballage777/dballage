@@ -13,6 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+export V12_REQUIRE_LIVE=1     # never trade/score on synthetic or stale prices
 mkdir -p paper/reports
 python -m experiments.run_all_shadow --log paper/shadow_ledger.jsonl
 python -m experiments.daily_report --out paper/reports

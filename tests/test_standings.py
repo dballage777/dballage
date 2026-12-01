@@ -53,3 +53,20 @@ def test_render_has_sections_with_data():
     ]
     md = render_standings(_df(rows))
     assert "Standings" in md and "Weekly cumulative return" in md
+
+
+def test_clean_era_clock_counts_only_stamped_rows():
+    from v12.reporting.standings import clean_rows
+    rows = [
+        {"date": "2026-11-30", "sleeve": "market_spy", "n_positions": 1, "day_return": 0.0,
+         "decisions": []},
+        {"date": "2026-12-02", "sleeve": "market_spy", "n_positions": 1, "day_return": 0.01,
+         "decisions": [], "data": {"source": "yfinance", "asof": "2026-12-02", "dropped": []}},
+        {"date": "2026-12-03", "sleeve": "market_spy", "n_positions": 1, "day_return": 0.02,
+         "decisions": [], "data": {"source": "synthetic", "asof": None, "dropped": []}},
+    ]
+    df = _df(rows)
+    assert list(clean_rows(df)["date"]) == ["2026-12-02"]
+    md = render_standings(df)
+    assert "1/90" in md and "UNRELIABLE" in md
+    assert "Clock not started" in render_standings(_df(rows[:1]))

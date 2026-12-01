@@ -20,6 +20,10 @@ concurrency:
 jobs:
   shadow:
     runs-on: ubuntu-latest
+    env:
+      # live/paper runs: never substitute synthetic or stale prices. A partial or
+      # failed download now FAILS the run (red job) instead of logging fake 0.00%.
+      V12_REQUIRE_LIVE: "1"
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +49,16 @@ jobs:
           python -m experiments.daily_report --out paper/reports || true
           python -m experiments.standings --log paper/shadow_ledger.jsonl --out paper/reports || true
           python -m experiments.export_reports --log paper/shadow_ledger.jsonl --out paper/reports || true
+      - name: Weekly real-price ledger audit (Mondays)
+        # Independent check: re-marks every ledger row against fresh closes and
+        # flags stale/mismatched days. See docs/reports/.
+        if: always()
+        run: |
+          if [ "$(date -u +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python -m experiments.audit_shadow --out paper/reports/audit || true
+          fi
       - name: Run concurrent shadow signals (S1/S2/S6, observe-only)
+        if: always()
         # ADDITIVE: writes a SEPARATE ledger; reads the main ledger read-only for
         # the drift monitor. Never touches the 7 paper tests or their data. Failure
         # here must not fail the daily run, so it is tolerant.
@@ -54,12 +67,14 @@ jobs:
             --log paper/signal_shadow_ledger.jsonl \
             --main-log paper/shadow_ledger.jsonl || true
       - name: Run aggressive shadow (HIGH-RISK, paper only)
+        if: always()
         # ADDITIVE: writes a SEPARATE ledger; quarantined from the 7 paper tests.
         # Failure here must not fail the daily run, so it is tolerant.
         run: |
           python -m experiments.run_aggressive_shadow \
             --log paper/aggressive_shadow_ledger.jsonl || true
       - name: Commit ledger + reports (md + csv + pdf)
+        if: always()
         run: |
           git config user.name  "shadow-bot"
           git config user.email "actions@github.com"

@@ -33,6 +33,7 @@ import pandas as pd
 from v12.signals import build_vrp_signal, build_regime_layer, VRP_BOOK, REGIME_BOOK
 from v12.monitoring import scan_ledger
 from v12.execution.ledger import ShadowLedger
+from v12.execution.attribution import series_return_checked
 from v12.utils import get_logger
 
 log = get_logger("shadow_signals")
@@ -122,8 +123,15 @@ def main():
         summary["date"] = f"{date:%Y-%m-%d}"
         pdate, pmult = prev.get(name, (None, None))
         is_new = pdate is None or pd.Timestamp(date) > pd.Timestamp(pdate)
-        if is_new:
-            gap = _gap_return(market, pdate, pd.Timestamp(date)) if pdate else None
+        problems = []
+        gap = None
+        if is_new and pdate:
+            gap, problems = series_return_checked(market, pdate, pd.Timestamp(date))
+        if is_new and problems:
+            log.warning("%s: market series not fresh %s -> row NOT logged.", name, problems)
+            summary.setdefault("unpriced", {})[name] = problems
+            day_ret = None
+        elif is_new:
             day_ret = (float((pmult if pmult is not None else 1.0) * gap)
                        if gap is not None else None)
             led.log(date=f"{date:%Y-%m-%d}", sleeve=name, status="shadow",
