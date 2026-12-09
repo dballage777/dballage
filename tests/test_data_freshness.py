@@ -128,3 +128,58 @@ def test_resolve_universe_filters_membership_window(tmp_path):
     cfg.start, cfg.end = "2015-01-01", "2026-01-01"
     tickers, meta = resolve_universe(cfg)
     assert tickers == ["MID", "NEW"] and meta["survivorship_safe"]
+
+
+def _crypto_panel(end):
+    """Daily crypto bars every calendar day; SPY only on business days."""
+    idx = pd.date_range("2026-11-01", end, freq="D")
+    rng = np.random.default_rng(1)
+    px = pd.DataFrame(100 * np.exp(np.cumsum(rng.normal(0, .01, (len(idx), 3)), 0)),
+                      index=idx, columns=["SPY", "BTC-USD", "ETH-USD"])
+    px.loc[px.index.dayofweek >= 5, "SPY"] = np.nan
+    return px
+
+
+def test_mixed_crypto_panel_measures_spy_in_business_days():
+    # 2026-12-06 is a Sunday: crypto has Sunday bars, SPY's last close is Friday.
+    px = _crypto_panel("2026-12-06")
+    asof, missing, stale = assess_freshness(px, ["SPY", "BTC-USD", "ETH-USD"])
+    assert asof == pd.Timestamp("2026-12-06") and missing == [] and stale == []
+    # but a crypto pair that stopped a day early IS stale (calendar days)
+    px.loc[px.index[-1], "ETH-USD"] = np.nan
+    assert assess_freshness(px, ["SPY", "BTC-USD", "ETH-USD"])[2] == ["ETH-USD"]
+
+
+def test_forming_bars_are_dropped():
+    # Run at 06:53 UTC on Wed 2026-12-09 (the failing CI run): yfinance already
+    # serves a partial Dec-9 crypto bar, SPY's last close is Dec 8.
+    px = _crypto_panel("2026-12-09")
+    px.loc["2026-12-09", "SPY"] = np.nan
+    f = loader.drop_unclosed_bars(_fields(px), now=pd.Timestamp("2026-12-09 06:53", tz="UTC"))
+    assert f["close"].index.max() == pd.Timestamp("2026-12-08")
+    asof, missing, stale = assess_freshness(f["close"], ["SPY", "BTC-USD", "ETH-USD"])
+    assert asof == pd.Timestamp("2026-12-08") and stale == []
+    # an equity bar for today is partial until after the US close...
+    px.loc["2026-12-09", "SPY"] = 600.0
+    f = loader.drop_unclosed_bars(_fields(px), now=pd.Timestamp("2026-12-09 15:00", tz="UTC"))
+    assert pd.Timestamp("2026-12-09") not in f["close"].index
+    # ...and final after it; the crypto bar for today is still partial then
+    f = loader.drop_unclosed_bars(_fields(px), now=pd.Timestamp("2026-12-09 22:30", tz="UTC"))
+    assert f["close"].loc["2026-12-09", "SPY"] == 600.0
+    assert np.isnan(f["close"].loc["2026-12-09", "BTC-USD"])
+
+
+def test_crypto_load_survives_partial_today_bar(tmp_path, monkeypatch):
+    px = _crypto_panel("2026-12-09")
+    px.loc["2026-12-09", "SPY"] = np.nan
+    px.loc["2026-12-09", "ETH-USD"] = np.nan      # only some pairs have today's bar
+    monkeypatch.setattr(loader, "_download_yf",
+                        lambda t, s, e: _fields(px[[c for c in px.columns if c in t]]))
+    real = loader.drop_unclosed_bars
+    monkeypatch.setattr(loader, "drop_unclosed_bars",
+                        lambda f, now=None: real(f, now=pd.Timestamp("2026-12-09 06:53", tz="UTC")))
+    monkeypatch.setenv("V12_REQUIRE_LIVE", "1")
+    cfg = _cfg(tmp_path, ["BTC-USD", "ETH-USD"])
+    cfg.start, cfg.end = "2026-11-01", "2026-12-10"
+    data = loader.load_prices(cfg)
+    assert data.source == "yfinance" and data.stale == [] and data.asof == "2026-12-08"

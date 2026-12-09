@@ -81,20 +81,66 @@ def _bday_lag(last: pd.Timestamp, ref: pd.Timestamp) -> int:
     return int(np.busday_count(a, b)) if b > a else 0
 
 
+def _is_24_7(ticker: str) -> bool:
+    """Crypto pairs (yfinance ``XXX-USD``) trade every day, around the clock."""
+    return str(ticker).upper().endswith("-USD")
+
+
+# US cash close is 16:00 New York = 21:00 UTC in winter / 20:00 in summer; daily
+# bars are only treated as final after this UTC time (conservative for both).
+EQUITY_CLOSE_UTC = (21, 15)
+
+
+def drop_unclosed_bars(fields: Dict[str, pd.DataFrame], now: Optional[pd.Timestamp] = None):
+    """Blank out daily bars that are still forming at download time.
+
+    yfinance serves a bar for *today* while the session is open (crypto: the
+    UTC day closes at 24:00, so today's crypto bar is ALWAYS partial). Deciding
+    on a partial bar is trading on an intraday price, and mixing it with
+    yesterday's equity closes made the freshness gate call the benchmark stale.
+    """
+    now = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+    if now.tzinfo is None:
+        now = now.tz_localize("UTC")
+    today = pd.Timestamp(now.date())
+    equity_closed = (now.hour, now.minute) >= EQUITY_CLOSE_UTC
+    out = {}
+    for k, v in fields.items():
+        v = v.copy()
+        idx = pd.DatetimeIndex(v.index)
+        if idx.tz is not None:
+            idx = idx.tz_convert(None)
+        forming = idx.normalize() >= today
+        if forming.any():
+            for t in v.columns:
+                if _is_24_7(t) or not equity_closed:
+                    v.loc[forming, t] = np.nan
+            v = v.dropna(how="all")
+        out[k] = v
+    return out
+
+
 def assess_freshness(close: pd.DataFrame, tickers: List[str], max_lag_bdays: int = 0):
     """Return (asof, missing, stale): ``asof`` = latest real bar in the panel;
     ``missing`` = tickers with no data; ``stale`` = tickers whose last REAL bar
-    lags ``asof`` by more than ``max_lag_bdays`` business days."""
+    lags ``asof`` by more than ``max_lag_bdays``.
+
+    The lag is measured per ticker on that ticker's own calendar: calendar days
+    for 24/7 crypto, business days for everything else. (A mixed crypto+SPY
+    panel used to measure SPY in calendar days, so on Sunday SPY's Friday close
+    looked 2 days stale and the whole run aborted.)"""
     present = [t for t in tickers if t in close.columns and close[t].notna().any()]
     missing = [t for t in tickers if t not in present]
     if not present:
         return None, missing, []
     last = {t: close[t].last_valid_index() for t in present}
     asof = max(last.values())
-    # 24/7 markets (crypto: the panel has weekend bars) -> calendar-day lag
-    calendar = bool((pd.DatetimeIndex(close.index).dayofweek >= 5).any())
-    lag = ((lambda t: (asof - last[t]).days) if calendar
-           else (lambda t: _bday_lag(last[t], asof)))
+
+    def lag(t):
+        if _is_24_7(t):
+            return (pd.Timestamp(asof) - pd.Timestamp(last[t])).days
+        return _bday_lag(last[t], asof)
+
     stale = [t for t in present if lag(t) > max_lag_bdays]
     return asof, missing, stale
 
@@ -257,6 +303,8 @@ def load_prices(cfg) -> PriceData:
                          asof=None if asof is None else f"{pd.Timestamp(asof):%Y-%m-%d}")
 
     fields = _download_yf(all_tickers, cfg.start, cfg.end)
+    if fields is not None:
+        fields = drop_unclosed_bars(fields)
     source = "yfinance"
     missing: List[str] = []
     stale: List[str] = []
@@ -276,6 +324,7 @@ def load_prices(cfg) -> PriceData:
                         len(missing), len(stale), bad[:10])
             retry = _download_yf(bad, cfg.start, cfg.end)
             if retry is not None:
+                retry = drop_unclosed_bars(retry)
                 fields = _merge_fields(fields, retry, bad)
                 asof, missing, stale = assess_freshness(fields["close"], all_tickers)
                 if pit:
