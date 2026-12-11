@@ -1,36 +1,36 @@
 # Shadow Horse-Race Standings
 
-_Realized paper performance across 116 trading day(s). Sharpe needs ~20 days to be meaningful; promotion gate ~90._
+_Realized paper performance across 117 trading day(s). Sharpe needs ~20 days to be meaningful; promotion gate ~90._
 
 ## Promotion clock — clean-data era (freshness-checked rows only)
-_Clock started 2026-12-01: **6/90** scored days. Only these rows count toward promotion._
+_Clock started 2026-12-01: **7/90** scored days. Only these rows count toward promotion._
 
 | variant | days | cum return | Sharpe | best | worst |
 |---|---|---|---|---|---|
-| market_spy | 6 | -1.11% | -2.49 | +0.84% | -2.44% |
-| equity_validated | 6 | +0.00% | n/a | +0.00% | +0.00% |
-| equity_full_goal | 6 | -0.36% | -2.10 | +0.35% | -0.91% |
-| crypto_full_goal | 6 | -0.33% | -9.51 | +0.00% | -0.21% |
-| full_system | 6 | -0.86% | -5.30 | +0.36% | -0.91% |
-| full_system_max | 6 | -0.86% | -5.30 | +0.36% | -0.91% |
-| metals_full_goal | 6 | +0.17% | 5.57 | +0.19% | -0.03% |
-| full_system_v6 | 6 | -0.88% | -5.49 | +0.36% | -0.91% |
-| bonds_full_goal | 6 | -0.09% | -6.69 | +0.00% | -0.09% |
+| market_spy | 7 | -4.01% | -6.16 | +0.84% | -2.93% |
+| equity_validated | 7 | +0.00% | n/a | +0.00% | +0.00% |
+| equity_full_goal | 7 | -0.90% | -4.54 | +0.35% | -0.91% |
+| crypto_full_goal | 7 | -0.33% | -8.66 | +0.00% | -0.21% |
+| full_system | 7 | -0.86% | -4.93 | +0.36% | -0.91% |
+| full_system_max | 7 | -0.86% | -4.93 | +0.36% | -0.91% |
+| metals_full_goal | 7 | -0.12% | -1.88 | +0.19% | -0.29% |
+| full_system_v6 | 7 | -0.88% | -5.11 | +0.36% | -0.91% |
+| bonds_full_goal | 7 | -0.09% | -6.19 | +0.00% | -0.09% |
 
 ## Full history (includes pre-fix rows — UNRELIABLE)
 _About 30% of pre-2026-12 sleeve-days logged 0.00% from stale prices; real-price re-marks are in `docs/reports/`. Do not use these for promotion._
 
 | variant | days | cum return | Sharpe | best | worst | win% | last expo |
 |---|---|---|---|---|---|---|---|
-| market_spy | 96 | -4.09% | -0.56 | +4.71% | -4.41% | +32.29% | 100% |
-| equity_validated | 114 | -10.88% | -1.79 | +2.59% | -5.31% | +13.16% | 0% |
-| equity_full_goal | 114 | -9.20% | -2.04 | +2.34% | -2.96% | +24.56% | 15% |
-| crypto_full_goal | 116 | +4.52% | 1.11 | +4.56% | -1.87% | +18.10% | 0% |
-| full_system | 116 | -0.05% | 0.04 | +4.56% | -2.52% | +16.38% | 0% |
-| full_system_max | 110 | +2.23% | 0.54 | +4.56% | -2.52% | +16.36% | 0% |
-| metals_full_goal | 108 | +0.15% | 0.11 | +0.67% | -1.08% | +33.33% | 5% |
-| full_system_v6 | 109 | -1.48% | -0.24 | +4.93% | -2.96% | +23.85% | 0% |
-| bonds_full_goal | 96 | -0.26% | -1.25 | +0.13% | -0.12% | +34.38% | 0% |
+| market_spy | 97 | -6.91% | -0.98 | +4.71% | -4.41% | +31.96% | 100% |
+| equity_validated | 115 | -10.88% | -1.78 | +2.59% | -5.31% | +13.04% | 0% |
+| equity_full_goal | 115 | -9.69% | -2.14 | +2.34% | -2.96% | +24.35% | 15% |
+| crypto_full_goal | 117 | +4.52% | 1.11 | +4.56% | -1.87% | +17.95% | 0% |
+| full_system | 117 | -0.05% | 0.04 | +4.56% | -2.52% | +16.24% | 0% |
+| full_system_max | 111 | +2.23% | 0.53 | +4.56% | -2.52% | +16.22% | 0% |
+| metals_full_goal | 109 | -0.14% | -0.07 | +0.67% | -1.08% | +33.03% | 0% |
+| full_system_v6 | 110 | -1.48% | -0.24 | +4.93% | -2.96% | +23.64% | 0% |
+| bonds_full_goal | 97 | -0.26% | -1.25 | +0.13% | -0.12% | +34.02% | 0% |
 
 ## Weekly cumulative return
 | period | market_spy | equity_validated | equity_full_goal | crypto_full_goal | full_system | full_system_max | metals_full_goal | full_system_v6 | bonds_full_goal |
@@ -59,7 +59,7 @@ _About 30% of pre-2026-12 sleeve-days logged 0.00% from stale prices; real-price
 | 2026-11-16/2026-11-22 | -8.56% | +0.00% | -0.68% | -1.59% | -1.59% | -1.59% | +0.00% | -1.59% | +0.08% |
 | 2026-11-23/2026-11-29 | +5.58% | +0.00% | +0.00% | +0.16% | +0.16% | +1.27% | +0.00% | +1.27% | -0.01% |
 | 2026-11-30/2026-12-06 | +1.49% | +0.00% | +0.58% | -0.27% | +0.31% | +0.31% | +0.00% | +0.31% | -0.09% |
-| 2026-12-07/2026-12-13 | -1.95% | +0.00% | -0.73% | +0.00% | -0.90% | -0.90% | +0.17% | -0.92% | +0.00% |
+| 2026-12-07/2026-12-13 | -4.83% | +0.00% | -1.27% | +0.00% | -0.90% | -0.90% | -0.12% | -0.92% | +0.00% |
 
 ## Monthly cumulative return
 | period | market_spy | equity_validated | equity_full_goal | crypto_full_goal | full_system | full_system_max | metals_full_goal | full_system_v6 | bonds_full_goal |
@@ -70,6 +70,6 @@ _About 30% of pre-2026-12 sleeve-days logged 0.00% from stale prices; real-price
 | 2026-09 | -1.43% | -3.71% | -4.00% | -0.81% | -0.81% | -0.81% | -1.32% | -2.13% | -0.11% |
 | 2026-10 | -0.93% | -3.04% | -2.39% | +0.96% | +0.96% | +0.96% | -0.34% | +0.61% | +0.16% |
 | 2026-11 | -3.02% | -5.93% | -0.87% | -3.46% | -3.27% | -2.19% | +0.19% | -0.28% | -0.05% |
-| 2026-12 | -1.11% | +0.00% | -0.36% | -0.33% | -0.86% | -0.86% | +0.17% | -0.88% | -0.09% |
+| 2026-12 | -4.01% | +0.00% | -0.90% | -0.33% | -0.86% | -0.86% | -0.12% | -0.88% | -0.09% |
 
 _Shadow/paper only — realized returns of logged decisions, zero real capital. The question: does any GOAL variant out-Sharpe `equity_validated`?_
